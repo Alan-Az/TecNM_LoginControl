@@ -1,6 +1,6 @@
 # Plan: inicio de sesión institucional
 
-Estado: borrador preparado para revisión; no hay implementación. Actualizado el 29 de octubre de 2026.
+Estado: implementado. Actualizado el 1 de diciembre de 2026: el login crea automáticamente cuentas nuevas con tipo `default` después de validar el dominio institucional. Las reglas de registro previo de este documento se conservan como referencia histórica; el contrato vigente está en [la spec de sesión](../specs/session-control.spec.md).
 
 ## Objetivo y alcance
 

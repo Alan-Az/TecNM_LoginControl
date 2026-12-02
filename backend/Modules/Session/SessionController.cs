@@ -30,6 +30,7 @@ public sealed class SessionController(SessionService sessions) : ControllerBase
         if (!sessions.IsTrustedOrigin(Request.Headers.Origin.ToString())) return StatusCode(403);
         var result = await sessions.GetSessionAsync(Request.Cookies[SessionService.CookieName], cancellationToken);
         if (result is null) return Unauthorized();
+        await sessions.RevokeAsync(result, cancellationToken);
         Response.Cookies.Delete(SessionService.CookieName, SessionAuthentication.CookieOptions());
         return NoContent();
     }

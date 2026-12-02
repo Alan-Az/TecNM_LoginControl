@@ -29,7 +29,7 @@ public sealed class ModuleController(ModuleExchangeService modules, SessionServi
         var session = await sessions.GetSessionAsync(Request.Cookies[SessionService.CookieName], ct);
         if (session is null) return Unauthorized();
         if (ticket is null || state is null) return BadRequest();
-        try { return Redirect(await modules.AuthorizeAsync(session.User.Id, ticket, state, ct)); }
+        try { return Redirect(await modules.AuthorizeAsync(session.User.Id, session.SessionId, session.ExpiresAt, ticket, state, ct)); }
         catch (ModuleAccessException e) { return StatusCode(e.StatusCode, new { message = e.Message }); }
     }
     [HttpPost("exchange")]
@@ -40,4 +40,13 @@ public sealed class ModuleController(ModuleExchangeService modules, SessionServi
         if (input.ModuleId == Guid.Empty || string.IsNullOrWhiteSpace(input.Code) || input.Code.Length != 64) return BadRequest();
         try { return Ok(await modules.ExchangeAsync(input.ModuleId, header[7..], input.Code, ct)); } catch (ModuleAccessException e) { return StatusCode(e.StatusCode, new { message = e.Message }); }
     }
+    [HttpPost("validate-session")]
+    public async Task<IActionResult> ValidateSession(ValidateSessionInput input, CancellationToken ct)
+    {
+        var header = Request.Headers.Authorization.ToString();
+        if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) || header[7..].Length != 64) return Unauthorized();
+        try { return await modules.ValidateSessionAsync(input, header[7..], ct) ? NoContent() : Unauthorized(); }
+        catch (ModuleAccessException e) { return StatusCode(e.StatusCode, new { message = e.Message }); }
+    }
+
 }

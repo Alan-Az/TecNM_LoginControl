@@ -23,6 +23,9 @@ assert os.environ['PGHOST'] == 'localhost'
 assert os.environ['PGPASSWORD'] == 'temporary-secret'
 assert 'temporary-secret' not in ' '.join(sys.argv)
 assert '-w' in sys.argv and '-X' in sys.argv
+if '-c' in sys.argv:
+    print('t')
+    sys.exit(0)
 sql = '' if '-f' in sys.argv else sys.stdin.read()
 action = 'load' if '-f' in sys.argv else ('exists' if 'SELECT EXISTS' in sql else ('drop' if 'DROP DATABASE' in sql else 'create'))
 with open(os.environ['CALL_LOG'], 'a') as output:

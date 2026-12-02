@@ -100,6 +100,94 @@ public sealed class SessionTests
     }
 
     [Fact]
+    public async Task UnregisteredInstitutionalAccountsAreProvisionedAsDefault()
+    {
+        var connection = Environment.GetEnvironmentVariable("SESSION_TEST_DATABASE")
+            ?? throw new InvalidOperationException("Falta SESSION_TEST_DATABASE.");
+        var options = new DbContextOptionsBuilder<TecNMDbContext>().UseNpgsql(connection).Options;
+        await using var db = new TecNMDbContext(options);
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var googleEmail = $"nueva-{suffix}@itsmva.edu.mx";
+        var microsoftEmail = $"nuevo-{suffix}@monclova.tecnm.mx";
+        var tenant = Guid.Parse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+        var objectId = Guid.NewGuid();
+        try
+        {
+            var service = new SessionService(db, Configuration());
+            var google = await service.FindAuthorizedUserAsync("google", Principal(
+                ("email", googleEmail), ("email_verified", "true"), ("hd", "itsmva.edu.mx"),
+                ("sub", $"google-{suffix}"), ("given_name", "Ana"), ("family_name", "García")), default);
+            Assert.NotNull(google);
+            Assert.Equal("default", google!.UserType.Code);
+            Assert.Equal("Ana", google.FirstNames);
+            Assert.Equal("García", google.PaternalLastName);
+            Assert.Equal(googleEmail, google.GoogleEmail);
+            Assert.Equal($"google-{suffix}", google.GoogleSubject);
+
+            var microsoft = await service.FindAuthorizedUserAsync("microsoft", Principal(
+                ("email", microsoftEmail), ("tid", tenant.ToString()), ("oid", objectId.ToString()),
+                ("name", "Luis Pérez López")), default);
+            Assert.NotNull(microsoft);
+            Assert.Equal("default", microsoft!.UserType.Code);
+            Assert.Equal("Luis", microsoft.FirstNames);
+            Assert.Equal("Pérez López", microsoft.PaternalLastName);
+            Assert.Equal(microsoftEmail, microsoft.MicrosoftEmail);
+            Assert.Equal(tenant, microsoft.MicrosoftTenantId);
+            Assert.Equal(objectId, microsoft.MicrosoftObjectId);
+
+            Assert.Null(await service.FindAuthorizedUserAsync("google", Principal(
+                ("email", $"ajena-{suffix}@example.com"), ("email_verified", "true"), ("hd", "itsmva.edu.mx"),
+                ("sub", $"ajeno-{suffix}")), default));
+            Assert.Null(await service.FindAuthorizedUserAsync("microsoft", Principal(
+                ("email", $"ajena-{suffix}@monclova.tecnm.mx"), ("tid", Guid.NewGuid().ToString()),
+                ("oid", Guid.NewGuid().ToString())), default));
+            Assert.False(await db.Set<User>().AnyAsync(user => user.GoogleEmail == $"ajena-{suffix}@example.com"));
+        }
+        finally
+        {
+            foreach (var user in await db.Set<User>().Where(user => user.GoogleEmail == googleEmail || user.MicrosoftEmail == microsoftEmail).ToListAsync())
+                db.Remove(user);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentAutoProvisioningCreatesOnlyOneIdentity()
+    {
+        var connection = Environment.GetEnvironmentVariable("SESSION_TEST_DATABASE")
+            ?? throw new InvalidOperationException("Falta SESSION_TEST_DATABASE.");
+        var options = new DbContextOptionsBuilder<TecNMDbContext>().UseNpgsql(connection).Options;
+        var suffix = Guid.NewGuid().ToString("N")[..8];
+        var email = $"carrera-{suffix}@itsmva.edu.mx";
+        var otherEmail = $"carrera-{suffix}-b@itsmva.edu.mx";
+        async Task<User?> Login(string address, string subject)
+        {
+            await using var context = new TecNMDbContext(options);
+            return await new SessionService(context, Configuration()).FindAuthorizedUserAsync("google",
+                Principal(("email", address), ("email_verified", "true"), ("hd", "itsmva.edu.mx"), ("sub", subject)), default);
+        }
+        try
+        {
+            var same = await Task.WhenAll(Login(email, $"carrera-{suffix}"), Login(email, $"carrera-{suffix}"));
+            Assert.All(same, user => Assert.NotNull(user));
+            await using (var check = new TecNMDbContext(options))
+                Assert.Equal(1, await check.Set<User>().CountAsync(user => user.GoogleEmail == email));
+
+            var different = await Task.WhenAll(Login(otherEmail, $"otro-{suffix}-1"), Login(otherEmail, $"otro-{suffix}-2"));
+            Assert.Single(different, user => user is not null);
+            await using (var check = new TecNMDbContext(options))
+                Assert.Equal(1, await check.Set<User>().CountAsync(user => user.GoogleEmail == otherEmail));
+        }
+        finally
+        {
+            await using var cleanup = new TecNMDbContext(options);
+            foreach (var user in await cleanup.Set<User>().Where(user => user.GoogleEmail == email || user.GoogleEmail == otherEmail).ToListAsync())
+                cleanup.Remove(user);
+            await cleanup.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
     public void CsrfRequiresExactTrustedOrigin()
     {
         using var db = new TecNMDbContext(new DbContextOptionsBuilder<TecNMDbContext>().UseNpgsql("Host=localhost;Database=unused").Options);
@@ -140,7 +228,7 @@ public sealed class SessionTests
 
             var token = service.CreateToken(authorized!, out var expires);
             var parsed = new JwtSecurityTokenHandler().ReadJwtToken(token);
-            Assert.Equal(new[] { "aud", "exp", "iat", "iss", "sub", "user_type" }, parsed.Payload.Keys.Order().ToArray());
+            Assert.Equal(new[] { "aud", "exp", "iat", "iss", "jti", "sub", "user_type" }, parsed.Payload.Keys.Order().ToArray());
             Assert.Equal("docente", parsed.Payload["user_type"]);
             Assert.Equal(TimeSpan.FromHours(1), expires - DateTimeOffset.FromUnixTimeSeconds((long)parsed.Payload["iat"]));
             Assert.NotNull(await service.GetSessionAsync(token, default));
@@ -155,6 +243,9 @@ public sealed class SessionTests
             user.UserTypeId = Guid.Parse("00000000-0000-4000-8000-000000000002");
             await db.SaveChangesAsync();
             Assert.Equal("admin", (await service.GetSessionAsync(token, default))!.User.UserType.Code);
+            var session = await service.GetSessionAsync(token, default);
+            await service.RevokeAsync(session!, default);
+            Assert.Null(await service.GetSessionAsync(token, default));
             db.Remove(user);
             await db.SaveChangesAsync();
             Assert.Null(await service.GetSessionAsync(token, default));

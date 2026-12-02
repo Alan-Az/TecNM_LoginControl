@@ -64,6 +64,10 @@ CREATE TABLE user_modules (
     PRIMARY KEY (user_id, module_id)
 );
 CREATE INDEX user_modules_module_id_idx ON user_modules (module_id);
+CREATE TABLE revoked_sessions (
+    id uuid PRIMARY KEY,
+    expires_at timestamptz NOT NULL
+);
 CREATE TABLE auth_tokens (
     id uuid PRIMARY KEY,
     user_id uuid NOT NULL REFERENCES users(id),
@@ -72,7 +76,12 @@ CREATE TABLE auth_tokens (
     created_at timestamptz NOT NULL,
     expires_at timestamptz NOT NULL,
     browser_confirmed boolean NOT NULL DEFAULT false,
+    central_session_id uuid,
+    central_session_expires_at timestamptz,
     used_at timestamptz,
     CHECK (expires_at > created_at)
 );
+CREATE INDEX auth_tokens_active_session_idx
+    ON auth_tokens (module_id, user_id, central_session_id, central_session_expires_at)
+    WHERE browser_confirmed AND used_at IS NOT NULL;
 COMMIT;

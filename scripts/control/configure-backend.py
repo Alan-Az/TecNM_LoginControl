@@ -54,8 +54,8 @@ def main():
         if port.isascii() and port.isdecimal() and 1 <= int(port) <= 65535:
             break
         print('  Usa un puerto entre 1 y 65535.')
-    database = ask('Base de datos', 'tecnm_template')
-    username = ask('Usuario de la aplicación', 'tecnm_app')
+    database = ask('Base de datos', 'tecnm_logincontrol')
+    username = ask('Usuario de la aplicación', 'tecnm_login_app')
     password = ask('Contraseña PostgreSQL (oculta)', secret=True, allow_empty=True)
     while True:
         origin = ask('Origen HTTPS del frontend', f'https://localhost:{os.environ.get("TECNM_FRONTEND_PORT", "5173")}')
