@@ -1,20 +1,20 @@
 # Acceso a módulos externos
 
-Estado: revocación central en implementación; aún no verificada con ambos sistemas desplegados. La verificación con un servicio externo real y la revisión visual están pendientes. Contrato del proyecto derivado LoginControl.
+Estado: implementado (incluida la revocación central); la verificación con un servicio externo real y la revisión visual están pendientes. Contrato del proyecto derivado LoginControl.
 
 ## Alcance
 
 LoginControl es el único inicio de sesión. Las aplicaciones externas reciben un código opaco temporal, lo canjean desde su backend y crean su sesión propia con la identidad devuelta. Cada usuario puede tener varios módulos y cada módulo varios usuarios.
 
-La URL de recepción requiere HTTPS, salvo HTTP en `localhost` o una dirección IP de loopback para integración local en el mismo equipo.
+La URL de recepción requiere HTTPS estrictamente en todos los entornos (no se admite `http://`, ni siquiera en `localhost` o direcciones loopback).
 
 Solo `superadmin`, comprobado contra la base en cada petición, administra módulos y asignaciones. Los demás tipos pueden acceder únicamente a módulos activos con asignación activa. Ser superadmin no sustituye una asignación para acceder a una aplicación.
 
 ## Persistencia
 
-Agregar `modules` (UUID, nombre, URL HTTPS de recepción, hash de API key, activo), `user_modules` (PK usuario/módulo, activo) y `auth_tokens` (UUID, usuario, módulo, hash único, creación, vencimiento, uso y `browser_confirmed`). Conservar usuarios y tipos actuales. Claves y códigos usan 32 bytes criptográficos; guardar SHA-256 y no el secreto original. Código con vigencia de 60 segundos y un solo uso.
+El esquema completo vive en [`database.sql`](../database.sql), incluyendo `modules` (UUID, nombre, URL HTTPS de recepción, hash de API key, activo), `user_modules` (PK usuario/módulo, activo), `revoked_sessions` (`id` UUID del `jti` y `expires_at`), y `auth_tokens` (UUID, usuario, módulo, hash único, creación, vencimiento, `browser_confirmed`, `central_session_id`, `central_session_expires_at` y `used_at`, junto con el índice parcial `auth_tokens_active_session_idx`). Conservar usuarios y tipos actuales. Claves y códigos usan 32 bytes criptográficos; guardar SHA-256 y no el secreto original. Código con vigencia de 60 segundos y un solo uso.
 
-El esquema inicial y los mapeos EF deben coincidir. La migración para una base existente es aditiva, explícita y se prueba únicamente en una base aislada. Reiniciar contenedores no migra datos.
+El esquema en `database.sql` y los mapeos EF deben coincidir. No existen archivos de migración separados; editar el SQL o reiniciar contenedores no modifica bases existentes.
 
 ## HTTP
 
@@ -81,10 +81,10 @@ Validar `state` con caracteres ASCII alfanuméricos, guion y guion bajo; límite
 
 Guía transferible: [module-integration.md](../module-integration.md). Plan: [module-access-plan.md](../plans/module-access-plan.md).
 
-## Revocación central (contrato en implementación)
+## Revocación central
 
-Cada sesión central contiene un identificador aleatorio. El código confirmado queda asociado a ese identificador y a su vencimiento; el canje lo devuelve al módulo junto con la identidad. Un módulo autenticado con su API key consulta el estado de esa sesión y de su asignación en cada petición protegida. Cerrar sesión registra la revocación antes de eliminar la cookie. Ante error de comunicación o datos inválidos, el módulo deniega acceso. Una migración aditiva es necesaria en instalaciones existentes; las sesiones anteriores dejan de ser válidas al actualizar.
+Cada sesión central contiene un identificador aleatorio (`jti` en el JWT). El código confirmado queda asociado a ese identificador y a su vencimiento; el canje lo devuelve al módulo junto con la identidad. Un módulo autenticado con su API key consulta el estado de esa sesión y de su asignación en cada petición protegida (`POST /api/modules/validate-session`). Cerrar sesión (`POST /api/session/logout`) registra la revocación en `revoked_sessions` antes de eliminar la cookie. Ante error de comunicación, sesión revocada o datos inválidos, el módulo deniega acceso.
 
-La consulta de sesión utiliza un índice parcial sobre módulo, usuario, sesión y vencimiento para códigos confirmados y utilizados. El esquema nuevo lo incluye y la migración independiente lo agrega a instalaciones existentes; no modifica datos ni se ejecuta automáticamente.
+La consulta de sesión utiliza el índice parcial `auth_tokens_active_session_idx` sobre módulo, usuario, sesión y vencimiento para códigos confirmados y utilizados (`WHERE browser_confirmed AND used_at IS NOT NULL`), incluido directamente en `database.sql`.
 
 No hay limpieza automática. Un código confirmado y canjeado debe conservarse al menos hasta vencer su sesión central, incluso si sus 60 segundos de canje ya terminaron: borrarlo antes deniega las sesiones activas. Una revocación debe conservarse al menos hasta vencer la sesión central. Los tickets preliminares y códigos no canjeados pueden necesitarse hasta su propio vencimiento. Cualquier limpieza futura debe añadir un margen de reloj, comprobar todos los consumidores y probarse con sesiones activas, revocadas y vencidas; sin esas garantías, no eliminar filas. Respaldar y medir el crecimiento antes de programar mantenimiento.

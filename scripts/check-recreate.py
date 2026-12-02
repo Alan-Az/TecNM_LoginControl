@@ -79,11 +79,11 @@ raise AssertionError(args)
         state.write_text(json.dumps({front: True, back: True}))
         log.write_text('')
         result = subprocess.run(['bash', 'control.sh'], cwd=root, env=dict(env, **extra),
-            input=f'3\n{choice}\n' + (f'{confirm}\n' + '\n' * (2 if choice == '3' else 1) + '0\n' if confirm is not None else ''), text=True, capture_output=True, timeout=10)
+            input=f'5\n{choice}\n' + (f'{confirm}\n' + '\n' * (2 if choice == '3' else 1) + '0\n' if confirm is not None else ''), text=True, capture_output=True, timeout=10)
         assert result.returncode == 0, result.stderr
         return log.read_text().splitlines(), result.stdout + result.stderr
 
-    for choice, names, services in [('1', [front], 'frontend'), ('2', [back], 'backend'),
+    for choice, names, services in [('1', [back], 'backend'), ('2', [front], 'frontend'),
                                     ('3', [back, front], 'backend frontend')]:
         actions, output = run(choice)
         assert actions == ['prepare', 'names', 'compose-rm ' + services] + ['remove ' + name for name in names] + ['build ' + name for name in names], actions
@@ -103,12 +103,12 @@ raise AssertionError(args)
     state.write_text(json.dumps({front: True, back: True}))
     log.write_text('')
     cancelled_port = subprocess.run(['bash', 'control.sh'], cwd=root, env=dict(env, CHANGE_NAME='1'),
-        input='3\n1\ns\n', text=True, capture_output=True, timeout=10)
+        input='5\n2\ns\n', text=True, capture_output=True, timeout=10)
     assert 'Operación cancelada' in cancelled_port.stdout
     assert log.read_text().splitlines() == ['prepare', 'names']
     assert json.loads(state.read_text()) == {front: True, back: True}
     assert (root / '.env').read_bytes() == previous_settings
-    actions, _ = run('1', confirm='S')
+    actions, _ = run('2', confirm='S')
     assert 'build ' + front in actions
     for extra in [dict(FAIL_REMOVE='1'), dict(KEEP_CONTAINER='1'), dict(PREPARE_RESULT='1'), dict(NAMES_RESULT='2')]:
         actions, output = run('1', **extra)

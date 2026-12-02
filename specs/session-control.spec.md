@@ -15,7 +15,7 @@ No hay autorregistro arbitrario, edición de usuarios o correos ni renovación a
 - El alta automática usa `given_name` y `family_name`; si faltan, deriva el nombre de `name` y, como último recurso, del correo. Los nombres se normalizan, se recortan a los límites de la tabla y nunca quedan vacíos.
 - Para correos se eliminan espacios exteriores y se comparan sin distinguir mayúsculas, también para unicidad por proveedor. Los identificadores externos se comparan exactamente, sin normalización de correo.
 
-## Contrato HTTP propuesto para implementar
+## Contrato HTTP
 
 Todas las rutas pertenecen al backend. El frontend usa la misma dirección pública mediante el proxy `/api` cuando esté disponible. Las URL de despliegue y callbacks se configuran por entorno.
 
@@ -23,8 +23,8 @@ Todas las rutas pertenecen al backend. El frontend usa la misma dirección públ
 | --- | --- | --- |
 | `GET /api/session/login/{provider}` | Público | Inicia OIDC para `google` o `microsoft` y redirige al proveedor. Otro valor responde `404`. |
 | `GET /api/session/callback/{provider}` | Público, correlacionado | Procesa el callback del proveedor, emite la cookie solo si se autoriza y redirige a la aplicación. Los fallos vuelven a la pantalla de inicio con un resultado genérico, sin tokens ni datos personales en la URL. |
-| `GET /api/session` | Cookie de sesión | `200` con los datos actuales del usuario; `401` si la sesión no es válida o el usuario ya no existe. |
-| `POST /api/session/logout` | Cookie de sesión y protección CSRF mediante origen exacto | Registra la revocación y borra la cookie; responde `204`. No cierra la sesión del proveedor. |
+| `GET /api/session` | Cookie de sesión | `200` con los datos actuales del usuario; `401` si la sesión no es válida, fue revocada o el usuario ya no existe. |
+| `POST /api/session/logout` | Cookie de sesión y protección CSRF mediante origen exacto | Registra la revocación (`jti`) en `revoked_sessions` antes de borrar la cookie y responde `204`. No cierra la sesión del proveedor. |
 
 Respuesta de sesión `200`, JSON:
 

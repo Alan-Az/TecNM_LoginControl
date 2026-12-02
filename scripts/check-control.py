@@ -189,12 +189,13 @@ sys.exit(0 if ready else 1)
     }.items():
         (root / 'scripts/control' / name).write_text('#!/usr/bin/env bash\n' + body + '\n')
     docker = binaries / 'docker'
-    docker.write_text('#!/usr/bin/env bash\n[[ $1 != inspect ]] || exit 1\nprintf "%s\\n" "$*" >> "$ACTION_LOG"\n')
+    docker.write_text('#!/usr/bin/env bash\nif [[ $1 == inspect ]]; then\n  [[ ${CONTAINER_EXISTS:-} == 1 ]] && exit 0 || exit 1\nfi\n[[ $1 == info ]] && exit 0\nprintf "%s\\n" "$*" >> "$ACTION_LOG"\n')
     docker.chmod(0o755)
 
-    def run(keys, expected, fail=''):
+    def run(keys, expected, fail='', container_exists=''):
         log.write_text('')
-        result = subprocess.run(['bash', 'control.sh'], cwd=root, env=dict(env, FAIL_SERVICE=fail),
+        result = subprocess.run(['bash', 'control.sh'], cwd=root,
+                                env=dict(env, FAIL_SERVICE=fail, CONTAINER_EXISTS=container_exists),
                                 input=keys, text=True, capture_output=True, timeout=5)
         assert result.returncode == 0, result.stderr
         assert log.read_text().splitlines() == expected, log.read_text()
@@ -208,32 +209,33 @@ sys.exit(0 if ready else 1)
     backend_env.write_bytes(saved)
 
     env['FAIL_DATABASE'] = '1'
-    disconnected = run('3\n3\ns\n1\n0\n', [])
+    disconnected = run('5\n3\ns\n1\n0\n', [])
     assert 'No se pudo conectar con PostgreSQL' in disconnected
     env.pop('FAIL_DATABASE')
 
-    run('3\n1\nn\n0\n', [])
-    run('3\n3\n\n0\n', [])
-    run('1\n1\n1\n0\n', ['create frontend'])
-    run('1\n2\n1\n0\n', ['create backend'])
-    run('1\n3\n1\n0\n', ['create backend', 'create frontend'])
-    run('2\n1\n0\n', ['start frontend'])
-    run('2\n2\n0\n', ['start backend'])
-    run('2\n3\n0\n', ['start backend', 'start frontend'])
-    for choice, names in [('1', ['frontend']), ('2', ['backend']), ('3', ['backend', 'frontend'])]:
-        run(f'3\n{choice}\ns\n1\n0\n', ['compose -f compose.yaml rm -sf ' + ' '.join(names)] +
+    run('5\n1\nn\n0\n', [])
+    run('5\n3\n\n0\n', [])
+    run('1\n1\n1\n0\n', ['create backend'])
+    run('1\n2\n1\n0\n', ['create frontend'])
+    run('1\n3\n1\n1\n0\n', ['create backend', 'create frontend'])
+    run('1\n1\n0\n', ['start backend'], container_exists='1')
+    run('1\n2\n0\n', ['start frontend'], container_exists='1')
+    run('1\n3\n0\n', ['start backend', 'start frontend'], container_exists='1')
+    for choice, names in [('1', ['backend']), ('2', ['frontend']), ('3', ['backend', 'frontend'])]:
+        run(f'5\n{choice}\ns\n1\n0\n', ['compose -f compose.yaml rm -sf ' + ' '.join(names)] +
             ['create ' + name for name in names])
-    run('1\n0\n2\n0\n3\n0\nR\nx\n0\n', [])
-    run('1\nx\n2\n1\n0\n', ['create backend'])
-    run('4\n5\n6\n7\n8\n0\n', ['database load', 'database recreate',
-        'compose -f compose.yaml stop', 'compose -f compose.yaml logs --tail=100 -f', 'cleanup'])
+    run('1\n0\n3\n0\n4\n0\n5\n0\n6\n0\nR\nx\n0\n', [])
+    run('1\nx\n1\n2\n1\n0\n', ['create frontend'])
+    run('6\n2\n6\n3\n3\n1\n4\n2\n7\n6\n4\n0\n', ['database load', 'database recreate',
+        'compose -f compose.yaml stop backend', 'compose -f compose.yaml restart frontend',
+        'compose -f compose.yaml logs --tail=100 -f', 'cleanup'])
     output = run('1\n3\n1\n0\n', ['create backend'], fail='backend')
     assert 'La acción no se completó' in output
     result = subprocess.run(['bash', 'control.sh'], cwd=root, env=env, input='',
                             text=True, capture_output=True, timeout=5)
     assert result.returncode == 0
 
-    # Se envían teclas sueltas solo después de que aparece cada pantalla.
+    # En PTY las opciones de menú usan Enter y las confirmaciones usan una sola tecla.
     log.write_text('')
     master, slave = pty.openpty()
     process = subprocess.Popen(['bash', 'control.sh'], cwd=root, env=env, stdin=slave,
@@ -254,19 +256,21 @@ sys.exit(0 if ready else 1)
         pending = pending.split(needle, 1)[1]
 
     try:
-        expect('Selecciona una tecla (sin Enter):')
-        os.write(master, b'1')
-        expect('Crear servicios / Seleccionar servicios')
+        expect('Selecciona una acción:')
+        os.write(master, b'1\n')
+        expect('¿Qué servicios deseas iniciar?')
+        os.write(master, b'3\n')
+        expect('Se detectó que backend/.env ya existe.')
         expect('Selecciona una tecla:')
-        os.write(master, b'3')
+        os.write(master, b'1')
         expect('Se detectó que backend/.env ya existe.')
         expect('Selecciona una tecla:')
         os.write(master, b'1')
         expect('Acción finalizada.')
         expect('Presiona una tecla para volver.')
         os.write(master, b'v')
-        expect('Selecciona una tecla (sin Enter):')
-        os.write(master, b'0')
+        expect('Selecciona una acción:')
+        os.write(master, b'0\n')
         process.wait(timeout=5)
         assert process.returncode == 0
         assert log.read_text().splitlines() == ['create backend', 'create frontend']
@@ -276,4 +280,4 @@ sys.exit(0 if ready else 1)
             process.wait()
         os.close(master)
 
-print('OK: estados contextuales, asistente, conexión previa, puertos persistentes, migración, submenús, retorno, acciones, orden, fallos y selección sin Enter; recursos simulados.')
+print('OK: estados contextuales, asistente, conexión previa, puertos persistentes, submenús, retorno, acciones, orden, fallos y PTY; recursos simulados.')

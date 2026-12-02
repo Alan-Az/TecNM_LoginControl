@@ -4,26 +4,11 @@ source "$(dirname "$0")/common.sh"
 case ${1:-load} in
   load) printf '\n  Cargar database.sql en PostgreSQL local\n';;
   recreate) printf '\n  Recrear base de datos en PostgreSQL local\n';;
-  migrate) printf '\n  Aplicar migraciones pendientes en PostgreSQL local\n';;
   *) printf 'Operación no válida.\n' >&2; exit 1;;
 esac
-if [[ ${1:-load} != migrate ]]; then
-  [[ -f database.sql && -r database.sql ]] || { echo 'No se puede leer database.sql.' >&2; exit 1; }
-fi
+[[ -f database.sql && -r database.sql ]] || { echo 'No se puede leer database.sql.' >&2; exit 1; }
 source "$(dirname "$0")/database-common.sh"
 read_database_target || exit $?
-if [[ ${1:-load} == migrate ]]; then
-  [[ $exists == t ]] || { printf 'La base "%s" no existe. Créala o carga database.sql primero.\n' "$target" >&2; exit 1; }
-  if [[ -d docs/database/migrations ]]; then
-    for mig in docs/database/migrations/*.sql; do
-      [[ -f "$mig" ]] || continue
-      printf '  Aplicando %s en %s...\n' "$mig" "$target"
-      "${PSQL[@]}" -d "$target" -f "$mig" || { printf 'Falló la migración %s.\n' "$mig" >&2; exit 1; }
-    done
-  fi
-  printf 'Migraciones aplicadas en %s.\n' "$target"
-  exit 0
-fi
 case $exists in
   t)
     if [[ $("${PSQL[@]}" -At -d postgres -c 'SELECT rolsuper OR rolcreatedb FROM pg_roles WHERE rolname = current_user') != t ]]; then

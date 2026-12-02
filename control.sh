@@ -144,7 +144,6 @@ database_menu() {
   printf '  2) Cargar database.sql (puede reemplazar datos)\n'
   printf '  3) Recrear base de datos (elimina datos)\n'
   printf '  4) Limpiar contenedores y base (elimina datos)\n'
-  printf '  5) Aplicar migraciones pendientes (sin borrar datos)\n'
   printf '  0) Volver\n'
   read -r -p '  👉 Opción: ' db_option || return 2
   case "$db_option" in
@@ -155,7 +154,6 @@ database_menu() {
     2) bash scripts/control/database.sh load;;
     3) bash scripts/control/database.sh recreate;;
     4) bash scripts/control/cleanup.sh;;
-    5) bash scripts/control/database.sh migrate;;
     *) return 2;;
   esac
 }

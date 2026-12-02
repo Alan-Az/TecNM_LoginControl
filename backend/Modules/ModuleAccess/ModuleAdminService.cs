@@ -29,7 +29,7 @@ public sealed class ModuleAdminService(TecNMDbContext db)
     private static void Validate(ModuleInput input)
     {
         if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Trim().Length > 150
-            || !Uri.TryCreate(input.EntryUrl, UriKind.Absolute, out var uri) || (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback))
+            || !Uri.TryCreate(input.EntryUrl, UriKind.Absolute, out var uri) || uri.Scheme != "https"
             || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment)
             || uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
                 .Any(x => new[] { "code", "state", "ticket" }.Contains(Uri.UnescapeDataString(x.Split('=')[0]), StringComparer.OrdinalIgnoreCase)))

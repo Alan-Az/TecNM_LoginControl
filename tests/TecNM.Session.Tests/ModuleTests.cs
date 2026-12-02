@@ -49,6 +49,20 @@ public sealed class ModuleTests
     }
 
     [Fact]
+    public async Task ModuleUrlsRequireHttpsEvenOnLoopback()
+    {
+        var admin = new ModuleAdminService(new TecNMDbContext(new DbContextOptions<TecNMDbContext>()));
+        foreach (var url in new[] { "http://localhost:3000/receive", "http://127.0.0.1:8080/receive", "http://example.test/receive" })
+        {
+            var createEx = await Assert.ThrowsAsync<ModuleAccessException>(() => admin.CreateAsync(new("Modulo", url, true), default));
+            Assert.Equal(400, createEx.StatusCode);
+
+            var updateEx = await Assert.ThrowsAsync<ModuleAccessException>(() => admin.UpdateAsync(Guid.NewGuid(), new("Modulo", url, true), default));
+            Assert.Equal(400, updateEx.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task AssignmentAndExchangeEnforceCurrentPermissionsAndSingleUse()
     {
         await using var db = Database();

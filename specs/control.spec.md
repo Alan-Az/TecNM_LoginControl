@@ -4,23 +4,24 @@ El panel `control.sh` administra contenedores independientes de frontend y backe
 
 El asistente propone la base `tecnm_logincontrol`, independiente de la base `postgre_recidencias` de Residencias. Cada esquema se crea únicamente en su propia base.
 
-El panel ofrece preparar una base nueva `tecnm_logincontrol` y el rol exclusivo `tecnm_login_app`, sin privilegios de superusuario ni creación de bases o roles. Solicita credenciales administrativas para esta operación, genera una contraseña para el rol, inicializa el esquema y actualiza solo la conexión de `backend/.env` al terminar. Si la base o el rol ya existen, se detiene sin modificarlos; no recrea ni migra datos. Si falla un paso posterior a la creación, informa que pueden quedar recursos parciales y conserva la configuración anterior.
+Dentro del submenú `6) Administrar base de datos`, la opción `1) Preparar base nueva y usuario exclusivo` prepara una base nueva `tecnm_logincontrol` y el rol exclusivo `tecnm_login_app`, sin privilegios de superusuario ni creación de bases o roles. Solicita credenciales administrativas para esta operación, genera una contraseña para el rol, inicializa el esquema y actualiza solo la conexión de `backend/.env` al terminar. Si la base o el rol ya existen, se detiene sin modificarlos; no recrea ni migra datos. Si falla un paso posterior a la creación, informa que pueden quedar recursos parciales y conserva la configuración anterior.
 
 Crear o recrear pregunta siempre qué puerto se publicará en el anfitrión, ofreciendo el valor guardado como predeterminado (5173 frontend, 7001 backend). Enter acepta ese valor; una selección ocupada o inválida se vuelve a solicitar. El puerto se publica en todas las interfaces disponibles del anfitrión y se comprueba con direcciones comodín IPv4 e IPv6 antes de crear. El puerto seleccionado se guarda en el `.env` raíz y no modifica el puerto interno del contenedor. Los certificados locales de desarrollo se generan en `.docker/certs`. El estado comprueba HTTP del frontend y health del backend, la conexión PostgreSQL con las credenciales de `backend/.env` y el endpoint de conectividad del backend.
 
-La carga de `database.sql` solicita conexión y contraseña de PostgreSQL sin guardarlas y aplica el archivo en la base indicada. La recreación elimina la base indicada y todos sus datos solo tras advertencia y confirmación explícita; después crea la base y aplica el SQL. No se ejecutan migraciones automáticamente. Los contenedores pueden reconstruirse por separado.
+La carga de `database.sql` solicita conexión y contraseña de PostgreSQL sin guardarlas y aplica el archivo en la base indicada. La recreación elimina la base indicada y todos sus datos solo tras advertencia y confirmación explícita; después crea la base y aplica el SQL. El panel no incluye opción de migraciones; el esquema completo vive en `database.sql`. Los contenedores pueden reconstruirse por separado.
 
 ## Navegación del panel
 
-- Menú principal: crear servicios, iniciar servicios, recrear servicios, cargar base de datos, recrear base de datos, detener contenedores, registros, limpiar contenedores y base, actualizar estado y salir.
-- Crear, iniciar y recrear abren un submenú con frontend, backend, ambos y volver. Ambos inicia primero backend y después frontend; si falla un paso se detiene la operación y se muestra el fallo.
-- En una terminal, las opciones se ejecutan al presionar su tecla, sin Enter. Los campos de texto y las confirmaciones de borrado siguen requiriendo Enter. Con entrada redirigida, las opciones se leen por línea.
-- El panel distingue encabezado, estados y grupos de acciones. Usa colores solo en una terminal compatible y respeta `NO_COLOR`; los estados incluyen texto legible sin color. Los submenús siempre permiten volver con `0`.
-- Tras una operación se conserva la salida y se permite regresar con una tecla. Los errores permanecen visibles; actualizar estado vuelve a ejecutar las comprobaciones existentes.
+- Menú principal: `1) Iniciar / levantar servicios`, `2) Ver estatus detallado`, `3) Detener servicios`, `4) Reiniciar servicios`, `5) Recrear servicios`, `6) Administrar base de datos`, `7) Ver registros` y `0) Salir`.
+- `Iniciar / levantar servicios`, `Detener servicios`, `Reiniciar servicios` y `Recrear servicios` abren un submenú con `1) Backend`, `2) Frontend`, `3) Ambos` y `0) Volver`. `Ambos` procesa primero `backend` y después `frontend`; si falla un paso se detiene la operación y se muestra el fallo. Al iniciar un servicio cuyo contenedor aún no existe, el panel lo crea automáticamente.
+- `Administrar base de datos` abre un submenú con `1) Preparar base nueva y usuario exclusivo`, `2) Cargar database.sql (puede reemplazar datos)`, `3) Recrear base de datos (elimina datos)`, `4) Limpiar contenedores y base (elimina datos)` y `0) Volver`.
+- La navegación del menú principal y de los submenús usa entrada confirmada con Enter; `0` permite volver o salir. Los campos de texto y las confirmaciones de borrado también requieren Enter. Solo las confirmaciones rápidas `[s/N]` (como recrear o elegir asistente) y la pausa final leen una tecla en terminal (y por línea con entrada redirigida).
+- El panel distingue encabezado, estados y grupos de acciones. Usa colores solo en una terminal compatible y respeta `NO_COLOR`; los estados incluyen texto legible sin color.
+- Tras una operación se conserva la salida y se permite regresar con una tecla. Los errores permanecen visibles; al regresar al menú principal se vuelven a ejecutar las comprobaciones de estado.
 
 ## Verificación de navegación
 
-`python3 scripts/check-control.py` prueba la selección y retorno, el orden de ambos servicios, los fallos y la lectura sin Enter con una pseudoterminal. Usa un proyecto temporal y acciones simuladas; no administra contenedores ni bases reales.
+`python3 scripts/check-control.py` prueba la selección y retorno, el orden de ambos servicios y los fallos con una pseudoterminal. Usa un proyecto temporal y acciones simuladas; no administra contenedores ni bases reales.
 
 ## Persistencia de puertos
 
@@ -59,7 +60,7 @@ API / PostgreSQL muestra `SIN COMPROBAR` si falta configuración o si el backend
 
 Al crear o repetir la creación desde Recrear se solicita el nombre de cada servicio seleccionado con el valor guardado como predeterminado. Se guardan `TECNM_FRONTEND_CONTAINER_NAME` y `TECNM_BACKEND_CONTAINER_NAME` en el `.env` raíz, junto a los puertos; las credenciales siguen en `backend/.env`. Los nombres predeterminados son `TecNM_LoginControl_Frontend` y `TecNM_LoginControl_Backend`.
 
-Los nombres deben ser válidos para Docker, distintos entre ambos servicios y no estar ocupados por un contenedor ajeno al servicio. Ante un conflicto se solicita otro. Iniciar y consultar estados consumen los nombres registrados en el `.env` raíz y no solicitan nombres. Iniciar arranca el contenedor existente, sin construir ni crearlo; si falta, indica usar Crear servicios. Recrear vuelve al flujo completo de creación: prepara configuración y nombres, elimina los contenedores seleccionados y construye contenedores nuevos. Los nombres registrados se ofrecen como predeterminados. Se comprueba que el contenedor anterior se haya eliminado antes de continuar; un fallo de eliminación impide la creación. Cancelar la preparación conserva los contenedores. El estado inspecciona el contenedor por su nombre y distingue sin crear, detenido y en ejecución antes de verificar HTTP. Compose usa los nombres guardados; el proxy conserva el nombre interno del servicio `backend`.
+Los nombres deben ser válidos para Docker, distintos entre ambos servicios y no estar ocupados por un contenedor ajeno al servicio. Ante un conflicto se solicita otro. Iniciar y consultar estados consumen los nombres registrados en el `.env` raíz y no solicitan nombres. Iniciar arranca el contenedor existente; si aún no existe, ejecuta automáticamente el flujo de creación. Recrear vuelve al flujo completo de creación: prepara configuración y nombres, elimina los contenedores seleccionados y construye contenedores nuevos. Los nombres registrados se ofrecen como predeterminados. Se comprueba que el contenedor anterior se haya eliminado antes de continuar; un fallo de eliminación impide la creación. Cancelar la preparación conserva los contenedores. El estado inspecciona el contenedor por su nombre y distingue sin crear, detenido y en ejecución antes de verificar HTTP. Compose usa los nombres guardados; el proxy conserva el nombre interno del servicio `backend`.
 
 ## Confirmación de recreación
 
@@ -75,28 +76,28 @@ Esta tabla resume el comportamiento acordado. Las comprobaciones se realizan sin
 
 | Caso | Acción | Resultado esperado |
 | --- | --- | --- |
-| Se abre el panel | Ejecutar `bash control.sh` | Se muestran los estados y las acciones disponibles; en terminal se seleccionan opciones con una tecla. |
+| Se abre el panel | Ejecutar `bash control.sh` | Se muestran los estados y las acciones disponibles; las opciones se seleccionan confirmando con Enter. |
 | Falta el `.env` raíz | Abrir el panel | Se crea con valores predeterminados o se recuperan los puertos anteriores disponibles. |
-| Se actualiza el estado | Elegir `R` | Se vuelven a consultar los estados con los nombres y puertos registrados. |
-| Se elige una opción inválida | Presionar una tecla no reconocida | Se informa el error y se puede volver a elegir. |
-| Se selecciona un submenú | Elegir crear, iniciar o recrear servicios | Se puede elegir frontend, backend, ambos o volver; con ambos se procesa primero backend. |
-| Se crean servicios sin `backend/.env` | Elegir crear frontend, backend o ambos | Se ofrece el asistente o configurar el archivo por cuenta propia y volver. |
-| Ya existe `backend/.env` | Iniciar el flujo de creación o recreación | Se ofrece usarlo, crear uno nuevo o cancelar; cancelar conserva el archivo existente. |
+| Se consulta el estatus detallado | Elegir `2` | Se muestra el estado detallado y los contenedores del proyecto. |
+| Se elige una opción inválida | Ingresar una opción no reconocida | Se informa el error y se puede volver a elegir. |
+| Se selecciona un submenú | Elegir iniciar, detener, reiniciar o recrear | Se puede elegir backend, frontend, ambos o volver; con ambos se procesa primero backend. |
+| Se inicia un servicio sin `backend/.env` | Elegir iniciar o recrear backend o ambos | Se ofrece el asistente o configurar el archivo por cuenta propia y volver. |
+| Ya existe `backend/.env` | Iniciar o recrear por primera vez un servicio | Se ofrece usarlo, crear uno nuevo o cancelar; cancelar conserva el archivo existente. |
 | Se completa el asistente | Capturar datos y confirmar | Se guarda `backend/.env` con permisos privados y se comprueba PostgreSQL antes de crear backend. Las credenciales de proveedores pendientes dejan el login no disponible. |
-| La conexión previa de backend falla | Intentar crear, iniciar o recrear backend | Se informa el fallo y se detiene la operación antes de retirar o iniciar contenedores. |
+| La conexión previa de backend falla | Intentar crear, iniciar, reiniciar o recrear backend | Se informa el fallo y se detiene la operación antes de retirar o iniciar contenedores. |
 | Se elige un nombre de contenedor | Crear o recrear un servicio | Se propone el nombre guardado; uno inválido, duplicado u ocupado por otro contenedor se vuelve a solicitar. |
 | Se selecciona un puerto publicado | Crear o recrear un servicio | Se pregunta el puerto del anfitrión, con el guardado como predeterminado; Enter lo acepta y un puerto inválido u ocupado se vuelve a solicitar. |
 | Se confirma nombre y puerto | Completar la creación | Las selecciones se guardan en el `.env` raíz y Compose las usa para crear el contenedor. |
-| El servicio ya está creado | Elegir iniciar | Se utiliza el nombre guardado y se inicia el contenedor detenido sin pedir un nombre nuevo. |
-| Se intenta iniciar un contenedor inexistente | Elegir iniciar | Se informa que no existe y se indica usar Crear servicios. |
+| El servicio ya está creado | Elegir iniciar | Se utiliza el nombre guardado y se inicia el contenedor existente sin pedir un nombre nuevo. |
+| Se inicia un contenedor inexistente | Elegir iniciar | Se informa que aún no existe y se crea automáticamente con el flujo de creación. |
 | Se intenta iniciar un contenedor activo | Elegir iniciar | Se informa que ya está activo. |
-| Se solicita recrear | Elegir frontend, backend o ambos | Se muestran los nombres que se eliminarán y se solicita confirmación antes de abrir asistentes o modificar configuración. |
+| Se solicita recrear | Elegir backend, frontend o ambos | Se muestran los nombres que se eliminarán y se solicita confirmación antes de abrir asistentes o modificar configuración. |
 | Se cancela la recreación | Responder distinto de `s`/`S` o terminar la entrada | No se ejecutan asistentes ni se eliminan o crean contenedores. |
 | Se confirma la recreación | Confirmar y completar la preparación | Se eliminan los contenedores seleccionados y se crean de nuevo; si la eliminación falla, no se continúa con la creación. |
-| Se detienen los servicios | Elegir detener contenedores | Se detienen los servicios administrados por Compose. |
+| Se detienen los servicios | Elegir detener servicios | Se detienen los servicios seleccionados administrados por Compose. |
 | Se consultan registros | Elegir ver registros | Se muestran registros en tiempo real; `Ctrl+C` permite volver al panel. |
-| Se solicita limpiar contenedores y base | Introducir el destino y escribir ambas confirmaciones | Se retiran los contenedores de Compose y se elimina la base sin recrearlos; cancelar no modifica recursos. |
-| Se solicita cargar o recrear la base | Capturar credenciales y nombre de destino | Se consulta su existencia en PostgreSQL; las credenciales se usan solo durante la operación. |
+| Se solicita limpiar contenedores y base | Elegir opción `4` en `Administrar base de datos` y confirmar | Se retiran los contenedores de Compose y se elimina la base sin recrearlos; cancelar no modifica recursos. |
+| Se solicita cargar o recrear la base | Elegir opción `2` o `3` en `Administrar base de datos` | Se consulta su existencia en PostgreSQL; las credenciales se usan solo durante la operación. |
 | La base destino no existe | Confirmar su creación | Se crea y después se aplica `database.sql`; al cancelar no se modifica. |
 | La base destino existe | Confirmar pérdida de datos y escribir su nombre exacto | Se elimina, se crea de nuevo y se carga el SQL; sin ambas confirmaciones no se modifica. |
 | Falla la consulta de existencia | Intentar cargar o recrear la base | Se informa el fallo y se detiene la operación sin asumir que la base falta. |

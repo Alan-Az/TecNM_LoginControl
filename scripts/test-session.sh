@@ -13,13 +13,6 @@ done
 docker exec -i "$test_container" psql -U postgres -d isolated_test -v ON_ERROR_STOP=1 < database.sql >/dev/null
 docker exec -i "$test_container" psql -U postgres -d isolated_test -v ON_ERROR_STOP=1 < scripts/check-session-schema.sql >/dev/null
 docker exec -i "$test_container" psql -U postgres -d isolated_test -v ON_ERROR_STOP=1 < scripts/check-module-schema.sql >/dev/null
-# Verificar la migración sobre un esquema anterior y conservar un usuario existente.
-docker exec "$test_container" createdb -U postgres migration_test
-{ sed '/^CREATE TABLE modules (/,$d' database.sql; printf '%s\n' COMMIT\;; } | docker exec -i "$test_container" psql -U postgres -d migration_test -v ON_ERROR_STOP=1 >/dev/null
-printf '%s\n' "INSERT INTO users (id,user_type_id,first_names,paternal_last_name,google_email) VALUES ('40000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000004','Usuario','Existente','sentinel@itsmva.edu.mx');" | docker exec -i "$test_container" psql -U postgres -d migration_test -v ON_ERROR_STOP=1 >/dev/null
-docker exec -i "$test_container" psql -U postgres -d migration_test -v ON_ERROR_STOP=1 < scripts/migrations/20261104_module_access.sql >/dev/null
-docker exec -i "$test_container" psql -U postgres -d migration_test -v ON_ERROR_STOP=1 < scripts/check-module-schema.sql >/dev/null
-docker exec "$test_container" psql -U postgres -d migration_test -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM users WHERE id='40000000-0000-4000-8000-000000000001') THEN RAISE EXCEPTION 'Usuario previo perdido'; END IF; END \$\$;" >/dev/null
 test_port=$(docker port "$test_container" 5432/tcp | awk -F: 'NR==1 { print $NF }')
 SESSION_TEST_DATABASE="Host=127.0.0.1;Port=$test_port;Database=isolated_test;Username=postgres;Password=isolated-test-password" \
     dotnet test tests/TecNM.Session.Tests/TecNM.Session.Tests.csproj

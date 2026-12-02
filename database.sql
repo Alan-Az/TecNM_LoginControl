@@ -84,4 +84,11 @@ CREATE TABLE auth_tokens (
 CREATE INDEX auth_tokens_active_session_idx
     ON auth_tokens (module_id, user_id, central_session_id, central_session_expires_at)
     WHERE browser_confirmed AND used_at IS NOT NULL;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'tecnm_login_app') THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO tecnm_login_app;
+        GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO tecnm_login_app;
+    END IF;
+END $$;
 COMMIT;
