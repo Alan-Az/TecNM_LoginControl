@@ -67,11 +67,13 @@ public sealed class ModuleTests
         var later = new User { Id = Guid.NewGuid(), UserTypeId = user.UserTypeId, FirstNames = "Nueva", PaternalLastName = "Persona", GoogleEmail = $"{Guid.NewGuid():N}@itsmva.edu.mx" };
         db.Add(later); await db.SaveChangesAsync();
         Assert.Empty(await exchange.ListAsync(later.Id, default));
+        var sessionId = Guid.NewGuid();
+        var sessionExpiry = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds());
         async Task<string> Launch()
         {
             var ticket = QueryHelpers.ParseQuery(new Uri(await exchange.LaunchAsync(user.Id,module.Module.Id,default)).Query)["ticket"].ToString();
-            Assert.Equal(400, (await Assert.ThrowsAsync<ModuleAccessException>(() => exchange.AuthorizeAsync(Guid.NewGuid(),ticket,new string('a',32),default))).StatusCode);
-            return QueryHelpers.ParseQuery(new Uri(await exchange.AuthorizeAsync(user.Id,ticket,new string('a',32),default)).Query)["code"].ToString();
+            Assert.Equal(400, (await Assert.ThrowsAsync<ModuleAccessException>(() => exchange.AuthorizeAsync(Guid.NewGuid(),sessionId,sessionExpiry,ticket,new string('a',32),default))).StatusCode);
+            return QueryHelpers.ParseQuery(new Uri(await exchange.AuthorizeAsync(user.Id,sessionId,sessionExpiry,ticket,new string('a',32),default)).Query)["code"].ToString();
         }
         var code = await Launch();
         Assert.Equal(401, (await Assert.ThrowsAsync<ModuleAccessException>(() => exchange.ExchangeAsync(module.Module.Id,"invalid",code,default))).StatusCode);
@@ -79,6 +81,12 @@ public sealed class ModuleTests
         using var json = JsonDocument.Parse(result);
         Assert.Equal(user.Id, json.RootElement.GetProperty("user").GetProperty("Id").GetGuid());
         Assert.Equal(6, json.RootElement.GetProperty("user").EnumerateObject().Count());
+        Assert.Equal(sessionId, json.RootElement.GetProperty("session").GetProperty("id").GetGuid());
+        var validation = new ValidateSessionInput(module.Module.Id, user.Id, sessionId, sessionExpiry);
+        Assert.True(await exchange.ValidateSessionAsync(validation, module.ApiKey, default));
+        db.Add(new RevokedSession { Id = sessionId, ExpiresAt = sessionExpiry }); await db.SaveChangesAsync();
+        Assert.False(await exchange.ValidateSessionAsync(validation, module.ApiKey, default));
+        db.Remove(await db.Set<RevokedSession>().SingleAsync(s => s.Id == sessionId)); await db.SaveChangesAsync();
         Assert.Equal(400, (await Assert.ThrowsAsync<ModuleAccessException>(() => exchange.ExchangeAsync(module.Module.Id,module.ApiKey,code,default))).StatusCode);
         code = await Launch();
         var concurrentCode = code;

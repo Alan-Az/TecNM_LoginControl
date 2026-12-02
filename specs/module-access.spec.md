@@ -1,10 +1,12 @@
 # Acceso a módulos externos
 
-Estado: implementado; pruebas en recursos aislados. La verificación con un servicio externo real y la revisión visual están pendientes. Contrato del proyecto derivado LoginControl.
+Estado: revocación central en implementación; aún no verificada con ambos sistemas desplegados. La verificación con un servicio externo real y la revisión visual están pendientes. Contrato del proyecto derivado LoginControl.
 
 ## Alcance
 
 LoginControl es el único inicio de sesión. Las aplicaciones externas reciben un código opaco temporal, lo canjean desde su backend y crean su sesión propia con la identidad devuelta. Cada usuario puede tener varios módulos y cada módulo varios usuarios.
+
+La URL de recepción requiere HTTPS, salvo HTTP en `localhost` o una dirección IP de loopback para integración local en el mismo equipo.
 
 Solo `superadmin`, comprobado contra la base en cada petición, administra módulos y asignaciones. Los demás tipos pueden acceder únicamente a módulos activos con asignación activa. Ser superadmin no sustituye una asignación para acceder a una aplicación.
 
@@ -23,7 +25,8 @@ Rutas relativas al origen público HTTPS de LoginControl. Respuestas con `Cache-
 | `GET /api/modules` | Cookie: lista de módulos activos asignados `{id,name,entryUrl,isActive}`. |
 | `POST /api/modules/{id}/launch` | Cookie y origen exacto: `{url}` hacia URL registrada con query `ticket`. Usuario obtenido de sesión, nunca de entrada. |
 | `GET /api/modules/authorize` | Cookie, query `{ticket,state}`: confirma navegador, consume ticket y redirige al módulo con `{code,state}`. |
-| `POST /api/modules/exchange` | Header `Authorization: Bearer API_KEY`, JSON `{moduleId,code}`; devuelve `{user:{id,firstNames,paternalLastName,maternalLastName,googleEmail,microsoftEmail}}`. |
+| `POST /api/modules/exchange` | Header `Authorization: Bearer API_KEY`, JSON `{moduleId,code}`; devuelve `{user:{id,firstNames,paternalLastName,maternalLastName,googleEmail,microsoftEmail},session:{id,expiresAt}}`. |
+| `POST /api/modules/validate-session` | API key del módulo y `{moduleId,userId,sessionId,expiresAt}`; responde `204` únicamente si la sesión, módulo y asignación siguen vigentes. |
 | `GET /api/admin/modules` | Solo superadmin: catálogo, sin claves. |
 | `POST /api/admin/modules` | `{name,entryUrl,isActive}`; devuelve `{module,apiKey}` una sola vez. |
 | `PATCH /api/admin/modules/{id}` | `{name,entryUrl,isActive}`; modifica módulo. |
@@ -52,7 +55,7 @@ La emisión comprueba sesión, existencia del usuario, módulo y asignación act
 
 El canje autentica la API key del módulo, comprueba vigencia, correspondencia, no uso y autorización actual. Consumo y lectura de identidad forman una transacción coherente con las desactivaciones concurrentes. Solo se entrega identidad después de confirmar transacción. Dos canjes simultáneos: exactamente uno obtiene datos. Respuesta perdida después del consumo exige nuevo lanzamiento; no se vuelve a entregar identidad.
 
-Desactivar módulo o asignación bloquea canjes pendientes. Cerrar sesión central no revoca códigos ya emitidos antes de sus 60 segundos. Cambios de URL y clave requieren nuevo intento. Sesiones propias de módulos no se revocan mediante estas acciones.
+Desactivar módulo o asignación bloquea canjes pendientes y la validación de sesiones propias. La revocación central impide canjear códigos vinculados a esa sesión y rechaza sus validaciones posteriores. Cambios de URL y clave requieren nuevo intento.
 
 ## Correlación automática del navegador
 
@@ -77,3 +80,11 @@ Validar `state` con caracteres ASCII alfanuméricos, guion y guion bajo; límite
 - Pruebas con PostgreSQL aislado y compilaciones de ambas áreas; build no sustituye comprobaciones funcionales.
 
 Guía transferible: [module-integration.md](../module-integration.md). Plan: [module-access-plan.md](../plans/module-access-plan.md).
+
+## Revocación central (contrato en implementación)
+
+Cada sesión central contiene un identificador aleatorio. El código confirmado queda asociado a ese identificador y a su vencimiento; el canje lo devuelve al módulo junto con la identidad. Un módulo autenticado con su API key consulta el estado de esa sesión y de su asignación en cada petición protegida. Cerrar sesión registra la revocación antes de eliminar la cookie. Ante error de comunicación o datos inválidos, el módulo deniega acceso. Una migración aditiva es necesaria en instalaciones existentes; las sesiones anteriores dejan de ser válidas al actualizar.
+
+La consulta de sesión utiliza un índice parcial sobre módulo, usuario, sesión y vencimiento para códigos confirmados y utilizados. El esquema nuevo lo incluye y la migración independiente lo agrega a instalaciones existentes; no modifica datos ni se ejecuta automáticamente.
+
+No hay limpieza automática. Un código confirmado y canjeado debe conservarse al menos hasta vencer su sesión central, incluso si sus 60 segundos de canje ya terminaron: borrarlo antes deniega las sesiones activas. Una revocación debe conservarse al menos hasta vencer la sesión central. Los tickets preliminares y códigos no canjeados pueden necesitarse hasta su propio vencimiento. Cualquier limpieza futura debe añadir un margen de reloj, comprobar todos los consumidores y probarse con sesiones activas, revocadas y vencidas; sin esas garantías, no eliminar filas. Respaldar y medir el crecimiento antes de programar mantenimiento.

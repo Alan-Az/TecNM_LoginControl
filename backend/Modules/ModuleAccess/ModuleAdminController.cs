@@ -17,7 +17,7 @@ public sealed class ModuleAdminController(ModuleAdminService modules, SessionSer
         if (session.User.UserType.Code != "superadmin" || (mutation && !sessions.IsTrustedOrigin(Request.Headers.Origin))) return StatusCode(403);
         try { return Ok(await action()); }
         catch (ModuleAccessException e) { return StatusCode(e.StatusCode, new { message = e.Message }); }
-        catch (Exception e) when (e is PostgresException { SqlState: "40001" or "40P01" } || e is DbUpdateException { InnerException: PostgresException { SqlState: "40001" or "40P01" } })
+        catch (Exception e) when (ModuleAdminService.IsSerializationConflict(e))
         { return Conflict(new { message = "La operación cambió simultáneamente. Inténtalo nuevamente." }); }
     }
     [HttpGet("modules")] public Task<IActionResult> List(CancellationToken ct) => Execute(false, async () => await modules.ListAsync(ct), ct);

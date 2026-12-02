@@ -66,6 +66,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert 'wizard-secret' not in created.stdout + created.stderr
     assert backend_env.stat().st_mode & 0o777 == 0o600
     saved = backend_env.read_bytes()
+    assert b'tecnm_logincontrol' in saved
     assert wizard('1\n').returncode == 0
     assert backend_env.read_bytes() == saved
     assert wizard('2\n' + fields + 'n\n').returncode == 2

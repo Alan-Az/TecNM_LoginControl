@@ -1,6 +1,6 @@
 # TecNM Campus Monclova — LoginControl
 
-Proyecto derivado del template institucional para el inicio de sesión de usuarios registrados mediante Google o Microsoft. Incluye backend .NET 10 con EF Core/PostgreSQL, frontend Vue 3/TypeScript y componentes visuales TecNM.
+Proyecto derivado del template institucional para el inicio de sesión de cuentas institucionales mediante Google o Microsoft. Incluye backend .NET 10 con EF Core/PostgreSQL, frontend Vue 3/TypeScript y componentes visuales TecNM.
 
 ## Panel de control local
 
@@ -23,7 +23,7 @@ Para bases existentes, revisar la migración aditiva de módulos en `scripts/mig
 
 ## Base de datos y sesión
 
-El panel consulta si la base PostgreSQL indicada existe: ofrece crearla si falta o reemplazarla tras advertir y confirmar la pérdida de datos si ya existe. Después carga [`database.sql`](database.sql). El esquema incluye usuarios y cuatro tipos iniciales; no registra usuarios. La configuración de proveedores y credenciales se describe en [setup](docs/setup.md#inicio-de-sesión-institucional). Sin ella, el inicio de sesión no está disponible y responde 503; el health permanece disponible.
+El panel consulta si la base PostgreSQL indicada existe: ofrece crearla si falta o reemplazarla tras advertir y confirmar la pérdida de datos si ya existe. Después carga [`database.sql`](database.sql). El esquema incluye usuarios y cuatro tipos iniciales; no precarga usuarios. El primer inicio de sesión válido crea la cuenta con tipo `default`; los demás tipos se asignan manualmente. La configuración de proveedores y credenciales se describe en [setup](docs/setup.md#inicio-de-sesión-institucional). Sin ella, el inicio de sesión no está disponible y responde 503; el health permanece disponible.
 
 Editar el SQL no modifica una base existente; esos cambios requieren una migración explícita. Reiniciar o reconstruir contenedores no ejecuta el SQL ni elimina datos.
 

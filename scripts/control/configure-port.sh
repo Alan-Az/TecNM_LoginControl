@@ -23,6 +23,9 @@ try:
             raise
         if family == socket.AF_INET6:
             s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+        # Las conexiones del contenedor anterior quedan en TIME_WAIT al recrearlo;
+        # reaprovechar la dirección evita confundirlas con un puerto ocupado.
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sockets.append(s)
         try:
             s.bind((address, port))

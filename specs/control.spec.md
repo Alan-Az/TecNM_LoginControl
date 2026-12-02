@@ -2,6 +2,10 @@
 
 El panel `control.sh` administra contenedores independientes de frontend y backend; PostgreSQL corre en el anfitrión. El backend usa `backend/.env` para su conexión y Docker resuelve `host.docker.internal` hacia el anfitrión. El servidor PostgreSQL debe aceptar conexiones desde Docker y autorizar al usuario configurado.
 
+El asistente propone la base `tecnm_logincontrol`, independiente de la base `postgre_recidencias` de Residencias. Cada esquema se crea únicamente en su propia base.
+
+El panel ofrece preparar una base nueva `tecnm_logincontrol` y el rol exclusivo `tecnm_login_app`, sin privilegios de superusuario ni creación de bases o roles. Solicita credenciales administrativas para esta operación, genera una contraseña para el rol, inicializa el esquema y actualiza solo la conexión de `backend/.env` al terminar. Si la base o el rol ya existen, se detiene sin modificarlos; no recrea ni migra datos. Si falla un paso posterior a la creación, informa que pueden quedar recursos parciales y conserva la configuración anterior.
+
 Crear o recrear pregunta siempre qué puerto se publicará en el anfitrión, ofreciendo el valor guardado como predeterminado (5173 frontend, 7001 backend). Enter acepta ese valor; una selección ocupada o inválida se vuelve a solicitar. El puerto se publica en todas las interfaces disponibles del anfitrión y se comprueba con direcciones comodín IPv4 e IPv6 antes de crear. El puerto seleccionado se guarda en el `.env` raíz y no modifica el puerto interno del contenedor. Los certificados locales de desarrollo se generan en `.docker/certs`. El estado comprueba HTTP del frontend y health del backend, la conexión PostgreSQL con las credenciales de `backend/.env` y el endpoint de conectividad del backend.
 
 La carga de `database.sql` solicita conexión y contraseña de PostgreSQL sin guardarlas y aplica el archivo en la base indicada. La recreación elimina la base indicada y todos sus datos solo tras advertencia y confirmación explícita; después crea la base y aplica el SQL. No se ejecutan migraciones automáticamente. Los contenedores pueden reconstruirse por separado.
@@ -59,7 +63,7 @@ Los nombres deben ser válidos para Docker, distintos entre ambos servicios y no
 
 ## Confirmación de recreación
 
-La selección de puertos se completa antes de eliminar contenedores; terminar la entrada durante esa selección conserva los contenedores y restaura los nombres y puertos registrados. El puerto ocupado por el propio contenedor que se va a recrear puede seleccionarse y se vuelve a comprobar después de retirarlo, antes de crear el reemplazo.
+La selección de puertos se completa antes de eliminar contenedores; terminar la entrada durante esa selección conserva los contenedores y restaura los nombres y puertos registrados. El puerto ocupado por el propio contenedor que se va a recrear puede seleccionarse y se vuelve a comprobar después de retirarlo, antes de crear el reemplazo. Las conexiones en cierre (TIME_WAIT) del contenedor retirado no cuentan como puerto ocupado; solo un proceso que escuche en el puerto impide crearlo.
 
 Antes de abrir los asistentes o modificar configuración para recrear, el panel muestra los nombres registrados de los contenedores seleccionados y pregunta `¿Estás de acuerdo? [s/N]`. Con ambos servicios muestra los dos nombres. Solo `s` o `S` confirma; cualquier otra respuesta o fin de entrada cancela sin ejecutar asistentes, borrar, crear ni guardar configuración. La selección respeta la lectura de una tecla del panel.
 

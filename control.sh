@@ -5,27 +5,6 @@ cd "$ROOT"
 source scripts/control/common.sh
 source scripts/control/ui.sh
 
-select_services() {
-  local option
-  while true; do
-    heading "$1 / Seleccionar servicios"
-    printf '  ¿Qué servicios deseas %s?\n\n' "$2"
-    menu_item 1 'Frontend'
-    menu_item 2 'Backend'
-    menu_item 3 'Ambos (backend y frontend)'
-    separator
-    menu_item 0 'Volver'
-    read_key 'Selecciona una tecla:' option || exit 0
-    case "$option" in
-      1) services=(frontend); return 0;;
-      2) services=(backend); return 0;;
-      3) services=(backend frontend); return 0;;
-      0) return 1;;
-      *) printf '  %sOpción no válida. Usa 1, 2, 3 o 0.%s\n' "$warning" "$reset"; pause_panel;;
-    esac
-  done
-}
-
 manage_services() {
   local mode=$1 service
   if [[ $mode == start ]]; then
@@ -111,41 +90,118 @@ run_action() {
   pause_panel
 }
 
+select_scope() {
+  local option
+  printf '\n  ¿Qué servicios deseas %s?\n' "$1"
+  printf '  1) Backend\n  2) Frontend\n  3) Ambos\n  0) Volver\n'
+  read -r -p '  👉 Opción: ' option || return 1
+  case "$option" in
+    1) services=(backend);;
+    2) services=(frontend);;
+    3) services=(backend frontend);;
+    0) return 1;;
+    *) printf '  Opción no válida.\n'; return 1;;
+  esac
+}
+
+service_action() {
+  local action=$1 service name
+  select_scope "$action" || return 2
+  case "$action" in
+    iniciar)
+      docker info >/dev/null 2>&1 || { echo 'Docker no está disponible.' >&2; return 1; }
+      local -a selected=("${services[@]}")
+      for service in "${selected[@]}"; do
+        case "$service" in
+          backend) name=$TECNM_BACKEND_CONTAINER_NAME;;
+          frontend) name=$TECNM_FRONTEND_CONTAINER_NAME;;
+        esac
+        if ! docker inspect -f '{{.Id}}' "$name" >/dev/null 2>&1; then
+          printf '\n  Se creará el servicio %s porque aún no existe.\n' "$service"
+          services=("$service")
+          manage_services create || return $?
+        else
+          services=("$service")
+          manage_services start || return $?
+        fi
+      done
+      services=("${selected[@]}");;
+    detener) "${COMPOSE[@]}" stop "${services[@]}";;
+    reiniciar)
+      for service in "${services[@]}"; do
+        if [[ $service == backend ]]; then
+          bash scripts/control/prepare-services.sh --existing backend || return $?
+        fi
+      done
+      "${COMPOSE[@]}" restart "${services[@]}";;
+    recrear) manage_services recreate;;
+  esac
+}
+
+database_menu() {
+  printf '\n  🗄️  Administración de PostgreSQL\n'
+  printf '  1) Preparar base nueva y usuario exclusivo\n'
+  printf '  2) Cargar database.sql (puede reemplazar datos)\n'
+  printf '  3) Recrear base de datos (elimina datos)\n'
+  printf '  4) Limpiar contenedores y base (elimina datos)\n'
+  printf '  5) Aplicar migraciones pendientes (sin borrar datos)\n'
+  printf '  0) Volver\n'
+  read -r -p '  👉 Opción: ' db_option || return 2
+  case "$db_option" in
+    1)
+      printf '\n  Necesitas un administrador PostgreSQL ya existente con permisos para crear bases y roles.\n'
+      printf '  tecnm_login_app es el usuario de aplicación nuevo, no el administrador.\n'
+      python3 scripts/control/provision-database.py;;
+    2) bash scripts/control/database.sh load;;
+    3) bash scripts/control/database.sh recreate;;
+    4) bash scripts/control/cleanup.sh;;
+    5) bash scripts/control/database.sh migrate;;
+    *) return 2;;
+  esac
+}
+
+show_status() {
+  printf '\n  📊 Estado detallado de LoginControl\n\n'
+  bash scripts/control/status.sh
+  if docker info >/dev/null 2>&1; then
+    printf '\n  🐳 Contenedores del proyecto\n'
+    "${COMPOSE[@]}" ps || return $?
+  fi
+}
+
+if [[ ${1:-} == status ]]; then
+  show_status
+  exit $?
+fi
+
 while true; do
-  heading 'Panel de servicios / PostgreSQL en el anfitrión'
-  printf '  %sESTADO ACTUAL%s\n' "$bold" "$reset"
+  heading '🏛️  TecNM Campus Monclova — Panel de Control (LoginControl)'
+  printf '  %sEstado de los servicios%s\n' "$bold" "$reset"
   bash scripts/control/status.sh
   separator
-  printf '  %sSERVICIOS%s\n' "$muted" "$reset"
-  menu_item 1 'Crear servicios'
-  menu_item 2 'Iniciar servicios'
-  menu_item 3 'Recrear servicios' "$warning"
-  printf '  %sBASE DE DATOS%s\n' "$muted" "$reset"
-  menu_item 4 'Cargar base de datos'
-  menu_item 5 'Recrear base de datos · elimina datos' "$danger"
-  printf '  %sHERRAMIENTAS%s\n' "$muted" "$reset"
-  menu_item 6 'Detener contenedores' "$warning"
-  menu_item 7 'Ver registros'
-  menu_item 8 'Limpiar contenedores y base de datos · elimina datos' "$danger"
-  menu_item R 'Actualizar estado'
-  separator
-  menu_item 0 'Salir'
-  read_key 'Selecciona una tecla (sin Enter):' option || exit 0
+  printf '\n  %sSelecciona una acción:%s\n' "$bold" "$reset"
+  printf '  1) 🚀 Iniciar / levantar servicios\n'
+  printf '  2) 📊 Ver estatus detallado\n'
+  printf '  3) 🛑 Detener servicios\n'
+  printf '  4) 🔄 Reiniciar servicios\n'
+  printf '  5) 🔨 Recrear servicios\n'
+  printf '  6) 🗄️  Administrar base de datos\n'
+  printf '  7) 📋 Ver registros\n'
+  printf '  0) 👋 Salir\n\n'
+  read -r -p '  👉 Opción: ' option || exit 0
   case "$option" in
-    1) if select_services 'Crear servicios' crear; then run_action manage_services create; fi;;
-    2) if select_services 'Iniciar servicios' iniciar; then run_action manage_services start; fi;;
-    3) if select_services 'Recrear servicios' recrear; then run_action manage_services recreate; fi;;
-    4) run_action bash scripts/control/database.sh load;;
-    5) run_action bash scripts/control/database.sh recreate;;
-    6) run_action "${COMPOSE[@]}" stop;;
+    1) run_action service_action iniciar;;
+    2) run_action show_status;;
+    3) run_action service_action detener;;
+    4) run_action service_action reiniciar;;
+    5) run_action service_action recrear;;
+    6) run_action database_menu;;
     7)
       printf '\n  Registros en vivo · Ctrl+C para volver al panel.\n\n'
       trap ':' INT
       "${COMPOSE[@]}" logs --tail=100 -f
       trap - INT
       pause_panel;;
-    8) run_action bash scripts/control/cleanup.sh;;
-    r|R) :;;
     0) printf '\n  Hasta luego.\n'; exit 0;;
     *) printf '\n  %sOpción no válida.%s\n' "$warning" "$reset"; pause_panel;;
   esac

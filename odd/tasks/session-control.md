@@ -2,7 +2,7 @@
 
 ## Objetivo y alcance autorizado
 
-Implementar el inicio de sesión de usuarios registrados con Google o Microsoft, la sesión propia y la bienvenida con tipo de usuario. Se excluyen el alta de usuarios, permisos y la administración de sesiones de los proveedores.
+Implementar el inicio de sesión de cuentas institucionales con Google o Microsoft, el alta automática con tipo `default`, la sesión propia y la bienvenida con tipo de usuario. Se excluyen la asignación de roles distintos de `default` y la administración de sesiones de los proveedores.
 
 ## Requisitos y referencias
 
@@ -26,7 +26,7 @@ Las decisiones de identidad, tipos y sesión están en el plan y las specs. El S
 
 ## Verificación y evidencia
 
-- `bash scripts/test-session.sh`: inicialización, restricciones SQL y 2 pruebas de sesión aprobadas con PostgreSQL efímero.
+- `bash scripts/test-session.sh`: inicialización, restricciones SQL y 13 pruebas backend aprobadas con PostgreSQL efímero, incluidas sesión, módulos, alta automática y concurrencia.
 - `npm --prefix frontend run build` y `node scripts/check-layout.mjs`: aprobados. Interfaz comprobada con API simulada, incluyendo sesión, errores, cierre, vencimiento, tema oscuro y ancho 375 px.
 - `python3 scripts/check-dev-ports.py`, `python3 scripts/check-setup.py`, sintaxis de scripts y `docker compose config --quiet` con contraseña de prueba: aprobados. Las pruebas de setup simulan Docker.
 - Detrás de Nginx HTTPS aislado, el inicio Google produjo callback público, PKCE, state y nonce; un callback con state inválido se rechazó sin cookie. Se comprobaron HTTP de health, sesión anónima, proveedor no configurado, proveedor desconocido y CSRF sin Origin.
@@ -45,3 +45,7 @@ Se verificaron la migración en PostgreSQL aislado y los casos de primer acceso,
 ## Acceso Microsoft por correo registrado
 
 El acceso Microsoft ya no depende del claim `acct`: acepta miembros e invitados cuyo correo registrado, tenant e identificadores cumplan el contrato. Se mantienen la validación del proveedor y la vinculación de identidad. `scripts/test-session.sh` cubre correo no registrado, `acct` ausente o de invitado, tenant inválido y conflictos de identidad.
+
+## Alta automática de cuentas
+
+El login dejó de exigir un registro previo. Después de validar correo, identidad y organización, crea la cuenta con tipo `default` si el correo no existe. Las cuentas existentes conservan su tipo y nombres; una identidad ya vinculada no se duplica. El nombre se toma de `given_name` y `family_name`, después de `name` y, como último recurso, del correo. Los tipos `superadmin`, `admin` y `docente` se asignan manualmente. Se actualizaron el contrato compartido, la spec backend, `docs/setup.md` y el README. `scripts/test-session.sh` cubre el alta automática, la conservación de registros existentes, el rechazo de dominios o tenant inválidos y la concurrencia con la misma identidad y con identificadores distintos.

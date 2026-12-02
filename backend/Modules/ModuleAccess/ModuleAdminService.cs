@@ -29,7 +29,7 @@ public sealed class ModuleAdminService(TecNMDbContext db)
     private static void Validate(ModuleInput input)
     {
         if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Trim().Length > 150
-            || !Uri.TryCreate(input.EntryUrl, UriKind.Absolute, out var uri) || uri.Scheme != "https"
+            || !Uri.TryCreate(input.EntryUrl, UriKind.Absolute, out var uri) || (uri.Scheme != "https" && !(uri.Scheme == "http" && uri.IsLoopback))
             || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment)
             || uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
                 .Any(x => new[] { "code", "state", "ticket" }.Contains(Uri.UnescapeDataString(x.Split('=')[0]), StringComparer.OrdinalIgnoreCase)))
@@ -103,12 +103,22 @@ public sealed class ModuleAdminService(TecNMDbContext db)
                 }
                 await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return new(created, changed, unchanged);
             }
-            catch (Exception e) when (e is PostgresException { SqlState: "40001" or "40P01" or "23505" } || e is DbUpdateException { InnerException: PostgresException { SqlState: "40001" or "40P01" or "23505" } })
+            catch (Exception e) when (IsSerializationConflict(e, includeUniqueViolation: true))
             {
                 await transaction.RollbackAsync(ct); db.ChangeTracker.Clear();
                 if (attempt == 2) throw new ModuleAccessException(409, "La asignación cambió simultáneamente. Inténtalo nuevamente.");
             }
         }
         throw new ModuleAccessException(409, "No fue posible actualizar las asignaciones.");
+    }
+
+    internal static bool IsSerializationConflict(Exception ex, bool includeUniqueViolation = false)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException pg && (pg.SqlState is "40001" or "40P01" || (includeUniqueViolation && pg.SqlState == "23505")))
+                return true;
+        }
+        return false;
     }
 }
